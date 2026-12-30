@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Search,
   Cpu,
+  Database,
   Shield,
   Layers,
   Sparkles,
@@ -14,8 +15,8 @@ import {
 import { UserProfile } from '../types';
 
 interface NavbarProps {
-  currentTab: 'home' | 'directory' | 'security' | 'details';
-  setCurrentTab: (tab: 'home' | 'directory' | 'security' | 'details') => void;
+  currentTab: 'home' | 'directory' | 'security' | 'details' | 'backend';
+  setCurrentTab: (tab: 'home' | 'directory' | 'security' | 'details' | 'backend') => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   installedCount: number;
@@ -109,6 +110,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <Shield className="w-3.5 h-3.5 text-[#10b981]" />
                   Security Center
+                </button>
+                <button
+                  onClick={() => setCurrentTab('backend')}
+                  className={`px-3 py-1 rounded-md text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                    currentTab === 'backend'
+                      ? 'bg-[#222222] text-[#10b981] shadow-xs'
+                      : 'text-[#888888] hover:text-[#e5e5e5] hover:bg-[#181818]'
+                  }`}
+                >
+                  <Database className="w-3.5 h-3.5 text-[#10b981]" />
+                  Backend
                 </button>
               </nav>
             </div>
@@ -302,6 +314,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div>
                     <p className="text-xs font-medium text-white leading-tight">Claude Config</p>
                     <p className="text-[10px] text-[#666666] leading-tight mt-0.5">{installedCount} connected</p>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setCurrentTab('backend');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="p-2.5 rounded-xl bg-[#111111] border border-[#222222] text-xs text-left hover:border-[#333333] transition-colors flex items-center gap-2"
+                >
+                  <Database className="w-4 h-4 text-[#10b981] shrink-0" />
+                  <div>
+                    <p className="text-xs font-medium text-white leading-tight">Backend Admin</p>
+                    <p className="text-[10px] text-[#666666] leading-tight mt-0.5">API & database</p>
                   </div>
                 </button>
               </div>

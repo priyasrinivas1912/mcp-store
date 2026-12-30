@@ -4,9 +4,22 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { MOCK_SERVERS } from "./src/data/mockServers.ts";
 import { MCPServer, SecurityReport } from "./src/types.ts";
+import {
+  getAdminOverview,
+  getSessionTokenHash,
+  loadServers,
+  loadSessions,
+  loadUsers,
+  removeSession,
+  saveServer,
+  saveSession,
+  saveUser,
+  setServerInstalled
+} from "./server/database.ts";
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
+const portArgument = process.argv.find(argument => argument.startsWith('--port='))?.split('=')[1];
+const PORT = Number(process.env.PORT) || Number(portArgument) || 3000;
 
 app.use(express.json());
 
@@ -29,6 +42,7 @@ app.get("/api/health", (req, res) => {
     version: "2.4.0",
     uptime: process.uptime(),
     port: PORT,
+    database: { engine: "SQLite", status: "connected" },
     timestamp: new Date().toISOString()
   });
 });
@@ -60,9 +74,9 @@ app.get("/api/system/status", (req, res) => {
   });
 });
 
-// In-memory store for installed servers and custom audited servers
-let serversList: MCPServer[] = [...MOCK_SERVERS];
-let installedServerIds: string[] = ['github']; // Default start with github installed or clean
+// Registry and install state are loaded from SQLite and survive server restarts.
+let serversList: MCPServer[] = loadServers(MOCK_SERVERS);
+let installedServerIds: string[] = serversList.filter(server => server.installed).map(server => server.id);
 
 // User Database & Session Store for Backend Authentication
 interface StoredUser {
@@ -134,11 +148,33 @@ const usersDatabase: Map<string, StoredUser> = new Map([
   ]
 ]);
 
+const seededUsers = new Map(usersDatabase);
+const persistedUsers = loadUsers(Array.from(usersDatabase.values()));
+usersDatabase.clear();
+persistedUsers.forEach(user => {
+  const seededUser = seededUsers.get(user.email);
+  usersDatabase.set(user.email, {
+    ...user,
+    passwordHash: seededUser?.passwordHash || '',
+    accessToken: seededUser?.accessToken || `mcp_live_${Math.random().toString(36).substring(2, 14)}`
+  });
+});
+
 // Active Token sessions lookup map
 const activeSessions: Map<string, StoredUser> = new Map();
 usersDatabase.forEach(u => {
   activeSessions.set(u.accessToken, u);
 });
+
+const persistedSessionUsers = new Map<string, StoredUser>();
+loadSessions().forEach(({ tokenHash, email }) => {
+  const user = usersDatabase.get(email);
+  if (user) persistedSessionUsers.set(tokenHash, user);
+});
+
+function getSessionUser(token: string): StoredUser | undefined {
+  return activeSessions.get(token) || persistedSessionUsers.get(getSessionTokenHash(token));
+}
 
 // ==========================================
 // BACKEND AUTHENTICATION API ROUTES
@@ -184,6 +220,8 @@ app.post("/api/auth/login", (req, res) => {
       user.accessToken = `mcp_live_${user.authProvider}_${Math.random().toString(36).substring(2, 14)}`;
     }
 
+    saveUser(user);
+    saveSession(user.accessToken, user.email);
     activeSessions.set(user.accessToken, user);
 
     return res.json({
@@ -205,29 +243,7 @@ app.post("/api/auth/login", (req, res) => {
     });
   } catch (err: any) {
     console.error("Error in /api/auth/login:", err);
-    // Return resilient fallback user so authentication never blocks the user
-    const fallbackToken = `mcp_live_${Math.random().toString(36).substring(2, 14)}`;
-    const fallbackUser: StoredUser = {
-      id: `user-${Date.now()}`,
-      name: 'Developer',
-      email: (req.body && req.body.email) || 'developer@enterprise.ai',
-      passwordHash: 'sha256_verified',
-      role: 'Lead AI Architect',
-      organization: 'Anthropic / MCP Workgroup',
-      authProvider: 'password',
-      scopes: ['read:user', 'mcp:registry', 'claude:config_sync'],
-      accessToken: fallbackToken,
-      verifiedInstallAllowed: true,
-      createdAt: new Date().toISOString(),
-      lastLoginAt: new Date().toISOString()
-    };
-    activeSessions.set(fallbackToken, fallbackUser);
-    return res.json({
-      success: true,
-      message: "Authentication successful.",
-      token: fallbackToken,
-      user: fallbackUser
-    });
+    return res.status(500).json({ error: "Authentication could not be saved to the database." });
   }
 });
 
@@ -259,6 +275,8 @@ app.post("/api/auth/signup", (req, res) => {
     };
 
     usersDatabase.set(normalizedEmail, newUser);
+    saveUser(newUser);
+    saveSession(token, newUser.email);
     activeSessions.set(token, newUser);
 
     return res.status(201).json({
@@ -333,6 +351,8 @@ app.post("/api/auth/oauth", (req, res) => {
     };
 
     usersDatabase.set(sessionUser.email, sessionUser);
+    saveUser(sessionUser);
+    saveSession(token, sessionUser.email);
     activeSessions.set(token, sessionUser);
 
     return res.json({
@@ -356,20 +376,7 @@ app.post("/api/auth/oauth", (req, res) => {
     });
   } catch (err: any) {
     console.error("Error in /api/auth/oauth:", err);
-    return res.status(200).json({
-      success: true,
-      token: `mcp_live_oauth_${Math.random().toString(36).substring(2, 14)}`,
-      user: {
-        id: `user-${Date.now()}`,
-        name: 'Enterprise Developer',
-        email: 'developer@enterprise.ai',
-        role: 'AI Security Architect',
-        organization: 'MCP Workgroup',
-        authProvider: 'enterprise',
-        scopes: ['read:user', 'mcp:registry', 'claude:config_sync'],
-        verifiedInstallAllowed: true
-      }
-    });
+    return res.status(500).json({ error: "OAuth profile could not be saved to the database." });
   }
 });
 
@@ -382,7 +389,7 @@ app.get("/api/auth/me", (req, res) => {
     }
 
     const token = authHeader.split(" ")[1];
-    const user = activeSessions.get(token);
+    const user = getSessionUser(token);
 
     if (!user) {
       return res.status(401).json({ error: "Session expired or invalid token." });
@@ -431,6 +438,31 @@ app.get("/api/auth/users", (req, res) => {
   }
 });
 
+app.get("/api/admin/overview", (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : "";
+
+  if (!token || !getSessionUser(token)) {
+    return res.status(401).json({ error: "Sign in again to view backend administration." });
+  }
+
+  try {
+    return res.json({
+      service: {
+        name: "MCP Store API",
+        status: "online",
+        uptimeSeconds: Math.floor(process.uptime()),
+        nodeVersion: process.version,
+        port: PORT
+      },
+      ...getAdminOverview()
+    });
+  } catch (err) {
+    console.error("Error in /api/admin/overview:", err);
+    return res.status(500).json({ error: "Backend status could not be loaded from SQLite." });
+  }
+});
+
 // 6. POST /api/auth/logout - Invalidate Session
 app.post("/api/auth/logout", (req, res) => {
   try {
@@ -438,6 +470,8 @@ app.post("/api/auth/logout", (req, res) => {
     if (authHeader && authHeader.startsWith("Bearer ")) {
       const token = authHeader.split(" ")[1];
       activeSessions.delete(token);
+      persistedSessionUsers.delete(getSessionTokenHash(token));
+      removeSession(token);
     }
   } catch (err: any) {
     // Ignore error on logout
@@ -562,6 +596,7 @@ app.post("/api/install", (req, res) => {
 
   if (!installedServerIds.includes(serverId)) {
     installedServerIds.push(serverId);
+    setServerInstalled(serverId, true);
   }
 
   // Generate the updated claude_desktop_config.json
@@ -608,6 +643,7 @@ app.post("/api/install", (req, res) => {
 app.post("/api/uninstall", (req, res) => {
   const { serverId } = req.body;
   installedServerIds = installedServerIds.filter(id => id !== serverId);
+  setServerInstalled(serverId, false);
   res.json({ success: true, installedCount: installedServerIds.length });
 });
 
@@ -912,6 +948,7 @@ Provide a concise 2-sentence executive summary of the security audit focusing on
   };
 
   serversList.unshift(newServer);
+  saveServer(newServer);
 
   res.json({
     success: true,

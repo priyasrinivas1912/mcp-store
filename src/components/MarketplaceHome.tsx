@@ -56,7 +56,7 @@ export const MarketplaceHome: React.FC<MarketplaceHomeProps> = ({
   return (
     <div className="space-y-6 sm:space-y-8 pb-20 sm:pb-16">
       {/* Refined, Clean Hero Section */}
-      <section className="relative overflow-hidden rounded-2xl bg-[#090909] border border-[#1a1a1a] p-5 sm:p-10 shadow-2xl">
+      <section className="relative overflow-hidden rounded-2xl bg-[#0a0c0b] border border-[#1d211f] p-5 sm:p-8 shadow-[0_18px_60px_rgba(0,0,0,0.24)]">
         <div className="absolute top-0 right-0 w-80 h-80 bg-[#10b981]/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative max-w-3xl mx-auto text-center space-y-4 sm:space-y-5">

@@ -368,25 +368,25 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#050505] text-[#e5e5e5] flex flex-col justify-center items-center px-4 py-8 selection:bg-[#10b981]/25 selection:text-[#10b981] relative overflow-hidden">
+    <div className="min-h-screen bg-[#070908] text-[#e5e5e5] flex flex-col justify-center items-center px-4 py-6 sm:py-8 selection:bg-[#10b981]/25 selection:text-[#10b981] relative overflow-hidden">
       {/* Background Decorative Grids & Glow */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.08),rgba(255,255,255,0))] pointer-events-none" />
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#111111_1px,transparent_1px),linear-gradient(to_bottom,#111111_1px,transparent_1px)] bg-size-[4rem_4rem] mask-[radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-35 pointer-events-none" />
 
-      <div className="w-full max-w-md z-10 flex flex-col items-center">
+      <div className="w-full max-w-lg z-10 flex flex-col items-center">
         {/* Top Header: Website Title */}
-        <div className="text-center mb-6 space-y-2">
+        <div className="text-center mb-5 space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#111111] border border-[#222222] text-xs font-mono text-[#10b981]">
             <span className="w-2 h-2 rounded-full bg-[#10b981] animate-pulse" />
             <span>MCP Store Zero-Trust Gateway</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white font-serif-display">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white font-serif-display">
             Model Context Protocol <span className="text-[#10b981]">Store</span>
           </h1>
         </div>
 
         {/* Interactive Login / Sign Up Form Card */}
-        <div className="w-full p-6 sm:p-7 rounded-2xl bg-[#0a0a0a] border border-[#1f1f1f] shadow-2xl relative overflow-hidden backdrop-blur-xl">
+        <div className="w-full p-5 sm:p-6 rounded-2xl bg-[#0a0a0a]/95 border border-[#202522] shadow-[0_24px_80px_rgba(0,0,0,0.45)] relative overflow-hidden backdrop-blur-xl">
           {/* Loading Overlay with Live Security PKCE Stream */}
           {isLoading && (
             <div className="absolute inset-0 z-20 bg-[#050505]/95 flex flex-col justify-center p-6 space-y-4 animate-fadeIn">
@@ -492,8 +492,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLogin }) => {
           </div>
 
           {/* Form Header */}
-          <div className="mb-5">
-            <h2 className="text-xl font-bold text-white font-serif-display">
+          <div className="mb-4">
+            <h2 className="text-lg sm:text-xl font-semibold text-white font-serif-display">
               {mode === 'signin' ? 'Welcome to MCP Marketplace' : 'Create Developer Account'}
             </h2>
             <p className="text-xs text-[#737373] mt-1">

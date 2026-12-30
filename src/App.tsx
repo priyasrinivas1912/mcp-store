@@ -17,6 +17,7 @@ import { LiveAuditorModal } from './components/LiveAuditorModal';
 import { LoginModal } from './components/LoginModal';
 import { SecurityArchitectureModal } from './components/SecurityArchitectureModal';
 import { AuthPage } from './components/AuthPage';
+import { BackendAdmin } from './components/BackendAdmin';
 import { ShieldCheck, Zap, Sparkles, Layers } from 'lucide-react';
 import { apiDebugLogger } from './utils/api-debug';
 
@@ -24,7 +25,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [servers, setServers] = useState<MCPServer[]>(MOCK_MCP_SERVERS);
   const [selectedServer, setSelectedServer] = useState<MCPServer>(MOCK_MCP_SERVERS[0]);
-  const [currentTab, setCurrentTab] = useState<'home' | 'directory' | 'security' | 'details'>('home');
+  const [currentTab, setCurrentTab] = useState<'home' | 'directory' | 'security' | 'details' | 'backend'>('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
@@ -179,12 +180,24 @@ export default function App() {
     setIsInstallModalOpen(true);
   };
 
-  const handleInstallComplete = (updatedServer: MCPServer) => {
-    setServers((prev) =>
-      prev.map((s) => (s.id === updatedServer.id ? { ...s, installed: true } : s))
-    );
-    if (selectedServer.id === updatedServer.id) {
-      setSelectedServer((prev) => ({ ...prev, installed: true }));
+  const handleInstallComplete = async (updatedServer: MCPServer) => {
+    try {
+      const response = await fetch('/api/install', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serverId: updatedServer.id })
+      });
+      if (!response.ok) {
+        throw new Error(`Install state could not be saved (${response.status}).`);
+      }
+      setServers((prev) =>
+        prev.map((s) => (s.id === updatedServer.id ? { ...s, installed: true } : s))
+      );
+      if (selectedServer.id === updatedServer.id) {
+        setSelectedServer((prev) => ({ ...prev, installed: true }));
+      }
+    } catch (error) {
+      console.error('Failed to save MCP server install state:', error);
     }
   };
 
@@ -199,12 +212,24 @@ export default function App() {
     setSelectedServer(newServer);
   };
 
-  const handleUninstallServer = (serverId: string) => {
-    setServers((prev) =>
-      prev.map((s) => (s.id === serverId ? { ...s, installed: false } : s))
-    );
-    if (selectedServer.id === serverId) {
-      setSelectedServer((prev) => ({ ...prev, installed: false }));
+  const handleUninstallServer = async (serverId: string) => {
+    try {
+      const response = await fetch('/api/uninstall', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serverId })
+      });
+      if (!response.ok) {
+        throw new Error(`Install state could not be removed (${response.status}).`);
+      }
+      setServers((prev) =>
+        prev.map((s) => (s.id === serverId ? { ...s, installed: false } : s))
+      );
+      if (selectedServer.id === serverId) {
+        setSelectedServer((prev) => ({ ...prev, installed: false }));
+      }
+    } catch (error) {
+      console.error('Failed to remove MCP server install state:', error);
     }
   };
 
@@ -295,6 +320,8 @@ export default function App() {
             onInstallServer={handleTriggerInstall}
           />
         )}
+
+        {currentTab === 'backend' && <BackendAdmin />}
       </main>
 
       {/* Persistent Sophisticated Dark Footer */}
